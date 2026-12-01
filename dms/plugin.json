@@ -14,7 +14,7 @@
     "daemon": "./AbsDaemon.qml",
     "widget": "./AbsWidget.qml"
   },
-  "requires_dms": ">=1.6.0",
+  "requires_dms": ">=2.0.0",
   "dependencies": [
     "mpv",
     "python3",

@@ -4,6 +4,7 @@ import Quickshell
 import qs.Common
 import qs.Widgets
 import qs.Modules.Plugins
+import qs.DCommon.Widgets
 import "Model.js" as Model
 
 // DankMaterialShell bar widget for the Audiobookshelf plugin. DMS creates one
@@ -48,7 +49,7 @@ PluginComponent {
   // ---- Bar pill --------------------------------------------------------------
   // New episodes tint the icon with the theme's primary color.
   horizontalBarPill: Component {
-    DankIcon {
+    DIcon {
       name: "headphones"
       size: root.iconSize
       color: root.newEpisodes ? Theme.primary : Theme.widgetIconColor
@@ -57,7 +58,7 @@ PluginComponent {
   }
 
   verticalBarPill: Component {
-    DankIcon {
+    DIcon {
       name: "headphones"
       size: root.iconSize
       color: root.newEpisodes ? Theme.primary : Theme.widgetIconColor
@@ -150,7 +151,7 @@ PluginComponent {
             Layout.fillWidth: true
             spacing: Theme.spacingS
 
-            DankActionButton {
+            DActionButton {
               visible: !root.core.onHome
               iconName: "arrow_back"
               tooltipText: "Back (Esc)"
@@ -169,13 +170,13 @@ PluginComponent {
               elide: Text.ElideRight
             }
 
-            DankActionButton {
+            DActionButton {
               visible: root.core.configured
               iconName: "home"
               tooltipText: "Library home (1)"
               onClicked: root.core.goHome()
             }
-            DankActionButton {
+            DActionButton {
               id: refreshButton
               visible: root.core.configured && !root.core.settingsView
               iconName: "refresh"
@@ -191,13 +192,13 @@ PluginComponent {
                 onRunningChanged: if (!running) refreshButton.rotation = 0
               }
             }
-            DankActionButton {
+            DActionButton {
               visible: root.core.configured
               iconName: "settings"
               tooltipText: "Settings (,)"
               onClicked: root.core.settingsView = !root.core.settingsView
             }
-            DankActionButton {
+            DActionButton {
               iconName: "close"
               tooltipText: "Close (Esc)"
               onClicked: pop.closePopout && pop.closePopout()
@@ -217,9 +218,9 @@ PluginComponent {
               color: Theme.surfaceVariantText
               font.pixelSize: Theme.fontSizeSmall
             }
-            DankTextField { id: urlField; Layout.fillWidth: true; placeholderText: "Server URL, e.g. http://localhost:13378"; text: root.core.serverUrl }
-            DankTextField { id: userField; Layout.fillWidth: true; placeholderText: "Username" }
-            DankTextField { id: passField; Layout.fillWidth: true; placeholderText: "Password"; echoMode: TextInput.Password; showPasswordToggle: true }
+            DTextField { id: urlField; Layout.fillWidth: true; placeholderText: "Server URL, e.g. http://localhost:13378"; text: root.core.serverUrl }
+            DTextField { id: userField; Layout.fillWidth: true; placeholderText: "Username" }
+            DTextField { id: passField; Layout.fillWidth: true; placeholderText: "Password"; echoMode: TextInput.Password; showPasswordToggle: true }
             Connections { target: root.core; function onLoginSucceeded() { passField.text = "" } }
 
             StyledText {
@@ -231,7 +232,7 @@ PluginComponent {
               font.pixelSize: Theme.fontSizeSmall
             }
 
-            DankButton {
+            DButton {
               text: root.core.setupBusy ? "Connecting..." : "Connect"
               iconName: "login"
               onClicked: root.core.login(urlField.text.trim(), userField.text.trim(), passField.text)
@@ -250,7 +251,7 @@ PluginComponent {
                   color: Theme.surfaceVariantText
                   font.pixelSize: Theme.fontSizeSmall
                 }
-                DankButtonGroup {
+                DButtonGroup {
                   model: libs.map(function(l) { return l.name })
                   currentIndex: libs.findIndex(function(l) { return l.id === (modelData === "book" ? root.core.bookLibId : root.core.podcastLibId) })
                   onSelectionChanged: function(index, selected) { if (selected) root.core.chooseLibrary(modelData, libs[index].id) }
@@ -267,7 +268,7 @@ PluginComponent {
               color: Theme.surfaceVariantText
               font.pixelSize: Theme.fontSizeSmall
             }
-            DankButton {
+            DButton {
               visible: root.core.configured
               text: root.core.confirmDisconnect ? "Click again to disconnect" : "Disconnect"
               iconName: "logout"
@@ -390,7 +391,7 @@ PluginComponent {
             Layout.fillWidth: true
             spacing: Theme.spacingS
 
-            DankTextField {
+            DTextField {
               id: searchField
               Layout.fillWidth: true
               placeholderText: "Search title or author  (/ or a)"
@@ -402,7 +403,7 @@ PluginComponent {
 
             Repeater {
               model: root.core.typeOptions
-              delegate: DankButton {
+              delegate: DButton {
                 required property string modelData
                 text: modelData === "book" ? "Books" : "Podcasts"
                 iconName: modelData === "book" ? "book_2" : "podcasts"
@@ -428,7 +429,7 @@ PluginComponent {
           }
 
           // ---- Library / episode list ---------------------------------------
-          DankListView {
+          DListView {
             id: itemList
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -471,7 +472,7 @@ PluginComponent {
     }
   }
 
-  // DankButton has no tooltip of its own; this shows one after a short hover,
+  // DButton has no tooltip of its own; this shows one after a short hover,
   // the same way the list rows do. Place it inside the button.
   component HoverTip: Item {
     id: tipRoot
@@ -479,7 +480,7 @@ PluginComponent {
     // The button this sits in.
     readonly property Item host: parent
     anchors.fill: parent
-    DankTooltipV2 { id: hoverTip }
+    DTooltipV2 { id: hoverTip }
     Timer {
       interval: 600
       running: tipRoot.host !== null && tipRoot.host.hovered === true && tipRoot.text !== ""
@@ -571,7 +572,7 @@ PluginComponent {
       }
     }
 
-    DankSlider {
+    DSlider {
       id: seek
       visible: root.player.hasItem
       Layout.fillWidth: true
@@ -604,8 +605,8 @@ PluginComponent {
       Layout.fillWidth: true
       spacing: Theme.spacingS
       Item { visible: np.large; Layout.fillWidth: true }
-      DankActionButton { iconName: "replay_30"; buttonSize: np.skipButton; iconSize: np.skipIcon; tooltipText: "Back 30s (h)"; onClicked: root.player.skip(-30) }
-      DankActionButton {
+      DActionButton { iconName: "replay_30"; buttonSize: np.skipButton; iconSize: np.skipIcon; tooltipText: "Back 30s (h)"; onClicked: root.player.skip(-30) }
+      DActionButton {
         iconName: root.player.playing ? "pause" : "play_arrow"
         buttonSize: np.playButton
         iconSize: np.playIcon
@@ -613,11 +614,11 @@ PluginComponent {
         tooltipText: root.player.playing ? "Pause (Space)" : "Play (Space)"
         onClicked: root.player.togglePause()
       }
-      DankActionButton { iconName: "forward_30"; buttonSize: np.skipButton; iconSize: np.skipIcon; tooltipText: "Forward 30s (l)"; onClicked: root.player.skip(30) }
+      DActionButton { iconName: "forward_30"; buttonSize: np.skipButton; iconSize: np.skipIcon; tooltipText: "Forward 30s (l)"; onClicked: root.player.skip(30) }
       Item { Layout.fillWidth: true }
       // The group doesn't move its own highlight, so currentIndex is bound to
       // root.core.speed (which also survives the popout being rebuilt).
-      DankButtonGroup {
+      DButtonGroup {
         readonly property var speeds: [0.8, 1, 1.25, 1.5, 2]
         size: "small"
         model: ["0.8x", "1x", "1.25x", "1.5x", "2x"]
@@ -629,7 +630,7 @@ PluginComponent {
       }
     }
 
-    DankButton {
+    DButton {
       visible: root.player.chapters.length > 0
       Layout.fillWidth: true
       iconName: "list"
@@ -642,7 +643,7 @@ PluginComponent {
       HoverTip { text: "Show or hide chapters (c)" }
     }
 
-    DankListView {
+    DListView {
       id: chapterList
       visible: root.core.chaptersOpen && root.player.chapters.length > 0
       Layout.fillWidth: true
@@ -658,7 +659,7 @@ PluginComponent {
       }
     }
 
-    DankButton {
+    DButton {
       visible: root.player.currentEpisode !== null && (root.player.currentEpisode.description || "") !== ""
       Layout.fillWidth: true
       iconName: "description"
@@ -669,7 +670,7 @@ PluginComponent {
       onClicked: root.core.notesOpen = !root.core.notesOpen
     }
 
-    DankFlickable {
+    DFlickable {
       id: notesView
       visible: root.core.notesOpen && root.player.currentEpisode !== null && (root.player.currentEpisode.description || "") !== ""
       Layout.fillWidth: true
@@ -759,7 +760,7 @@ PluginComponent {
       }
     }
 
-    DankIcon {
+    DIcon {
       id: glyph
       visible: row.cover === "" && row.icon !== ""
       anchors.left: parent.left
@@ -783,7 +784,7 @@ PluginComponent {
       color: Theme.primary
     }
 
-    DankIcon {
+    DIcon {
       id: finishedMark
       visible: row.finished
       anchors.right: parent.right
@@ -865,7 +866,7 @@ PluginComponent {
       }
     }
 
-    DankTooltipV2 {
+    DTooltipV2 {
       id: tip
     }
     Timer {
