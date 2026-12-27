@@ -38,7 +38,8 @@ control playback from a dropdown that matches your Omarchy theme.
 
 ## Requirements
 
-- An Audiobookshelf server you can log into
+- An Audiobookshelf server you can log into. Version 3 and later need an API key
+  (see [Setup](#setup)); version 2 also works with a username and password
 - [mpv](https://mpv.io/), installed from your distribution's `mpv` package (setup checks for it)
 - `python3`, `secret-tool` and a running keyring that provides the Secret Service, such as gnome-keyring (all ship with Omarchy; minimal installs may need `gnome-keyring`)
 
@@ -54,14 +55,25 @@ shell's bar settings.
 ## Setup
 
 1. Click the headphones icon. The first time, the dropdown shows a connect form.
-2. Enter your server URL (e.g. `http://localhost:13378`), username and password.
-3. The plugin logs in, finds your book and podcast libraries, and shows your
+2. Enter your server URL (e.g. `http://localhost:13378`) and an API key. An
+   Audiobookshelf admin creates keys under Settings → API Keys; pick the user
+   whose library and progress the plugin should use. If the key has an expiry
+   date, you'll need to connect again with a new one after that.
+   On Audiobookshelf 2 you can enter your username and password instead.
+3. The plugin connects, finds your book and podcast libraries, and shows your
    library. If you have more than one library of a type, pick which one to use
    from the settings (gear) page.
 
-Your password is only sent to your server to get a login token. The token is
-stored in the system keyring (`secret-tool`); only the server URL and library
+Your password is only sent to your server to get a login token. The token or API
+key is stored in the system keyring (`secret-tool`); only the server URL and library
 IDs are written to `~/.config/audiobookshelf-plugin/config.json`.
+
+### "The server no longer accepts the saved login"
+
+Audiobookshelf 3.0 stopped accepting the login tokens older versions of this
+plugin saved. Open the settings (gear) page and connect again with an API key.
+You don't need to disconnect first: doing that also deletes progress that is
+still waiting to be sent to the server.
 
 ### Switching servers or disconnecting
 

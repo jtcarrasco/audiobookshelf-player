@@ -26,6 +26,10 @@ PluginComponent {
   // ---- State ---------------------------------------------------------------
   property bool configured: false
   property string serverUrl: ""
+  // The server's own logo. Audiobookshelf 3 moved it; version 2 only has the old path.
+  property string iconPath: "/images/icon.svg"
+  onServerUrlChanged: iconPath = "/images/icon.svg"
+  function iconFailed() { iconPath = "/icon.svg" }
   property string bookLibId: ""
   property string podcastLibId: ""
   property var libraries: []
@@ -368,7 +372,8 @@ PluginComponent {
     // stdin stays enabled for the life of this Process (Quickshell never
     // re-enables it once closed); the backend reads one line per attempt.
     stdinEnabled: true
-    command: root.backend(["login", root.loginUrl, root.loginUser])
+    // The current libraries stay selected if the server still has them.
+    command: root.backend(["login", root.loginUrl, root.loginUser, root.bookLibId, root.podcastLibId])
     onStarted: {
       write(root.pendingPassword + "\n")
       root.pendingPassword = ""
@@ -386,6 +391,8 @@ PluginComponent {
             root.configured = true
             root.settingsView = false
             root.allItems = []
+            // An error from before reconnecting no longer applies.
+            if (root.player.errorText !== "") root.player.reset()
             root.loginSucceeded()
             root.refresh()
           } else {
@@ -443,13 +450,18 @@ PluginComponent {
   }
 
   // ---- Called from the popout ----------------------------------------------
-  function login(url, user, password) {
+  function login(url, user, password, apiKey) {
     if (setupBusy) return
+    if (apiKey === "" && user === "") {
+      setupError = "Enter an API key, or a username and password"
+      return
+    }
     setupError = ""
     setupBusy = true
     loginUrl = url
-    loginUser = user
-    pendingPassword = password
+    // An empty username tells the backend that stdin carries an API key.
+    loginUser = apiKey !== "" ? "" : user
+    pendingPassword = apiKey !== "" ? apiKey : password
     mpvCheck.running = true
   }
 

@@ -58,6 +58,13 @@ function shouldSeekOnResume(fileLoaded, progressReady, pendingResumeSeconds) {
   return fileLoaded === true && progressReady === true && pendingResumeSeconds >= 0
 }
 
+// Whether the playhead really belongs to the current item. Until mpv has loaded
+// it and its saved position is known, position is 0 or the previous item's, and
+// saving that would wipe the real progress.
+function shouldSync(fileLoaded, progressReady, duration) {
+  return fileLoaded === true && progressReady === true && duration > 0
+}
+
 // ---------------------------------------------------------------- display
 
 // Seconds -> "m:ss" or "h:mm:ss".

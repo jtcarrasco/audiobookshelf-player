@@ -91,7 +91,7 @@ PluginComponent {
 
         function anyFieldFocused() {
           return searchField.getActiveFocus() || urlField.getActiveFocus()
-            || userField.getActiveFocus() || passField.getActiveFocus()
+            || userField.getActiveFocus() || passField.getActiveFocus() || keyField.getActiveFocus()
         }
         function moved(ok) { if (ok) itemList.positionViewAtIndex(root.core.cursor, ListView.Contain) }
 
@@ -213,14 +213,15 @@ PluginComponent {
             StyledText {
               Layout.fillWidth: true
               wrapMode: Text.WordWrap
-              text: "Your password goes straight to the server to get a login token, which is stored in the system keyring. It's never saved to a file."
+              text: "Audiobookshelf 3 and later need an API key, which an admin creates under Settings > API Keys. Older servers also take a username and password. The key or login token is stored in the system keyring, never in a file."
               color: Theme.surfaceVariantText
               font.pixelSize: Theme.fontSizeSmall
             }
             DankTextField { id: urlField; Layout.fillWidth: true; placeholderText: "Server URL, e.g. http://localhost:13378"; text: root.core.serverUrl }
-            DankTextField { id: userField; Layout.fillWidth: true; placeholderText: "Username" }
+            DankTextField { id: keyField; Layout.fillWidth: true; placeholderText: "API key"; echoMode: TextInput.Password; showPasswordToggle: true }
+            DankTextField { id: userField; Layout.fillWidth: true; placeholderText: "Or username (Audiobookshelf 2)" }
             DankTextField { id: passField; Layout.fillWidth: true; placeholderText: "Password"; echoMode: TextInput.Password; showPasswordToggle: true }
-            Connections { target: root.core; function onLoginSucceeded() { passField.text = "" } }
+            Connections { target: root.core; function onLoginSucceeded() { passField.text = ""; keyField.text = "" } }
 
             StyledText {
               Layout.fillWidth: true
@@ -234,7 +235,7 @@ PluginComponent {
             DankButton {
               text: root.core.setupBusy ? "Connecting..." : "Connect"
               iconName: "login"
-              onClicked: root.core.login(urlField.text.trim(), userField.text.trim(), passField.text)
+              onClicked: root.core.login(urlField.text.trim(), userField.text.trim(), passField.text, keyField.text)
             }
 
             // Library pickers only when there's a choice to make.
@@ -346,7 +347,8 @@ PluginComponent {
             spacing: Theme.spacingS
             Image {
               anchors.horizontalCenter: parent.horizontalCenter
-              source: root.core.serverUrl !== "" ? root.core.serverUrl + "/icon.svg" : ""
+              source: root.core.serverUrl !== "" ? root.core.serverUrl + root.core.iconPath : ""
+              onStatusChanged: if (status === Image.Error) root.core.iconFailed()
               sourceSize.width: root.logoSize
               sourceSize.height: root.logoSize
               width: root.logoSize
@@ -417,8 +419,8 @@ PluginComponent {
 
           StyledText {
             Layout.fillWidth: true
-            visible: !root.core.settingsView && !root.core.onHome && (root.core.listError !== "" || root.core.itemsLoading || root.core.episodesLoading
-              || (root.core.openPodcast === null && root.core.visibleItems.length === 0))
+            visible: !root.core.settingsView && (root.core.listError !== "" || !root.core.onHome && (root.core.itemsLoading || root.core.episodesLoading
+              || (root.core.openPodcast === null && root.core.visibleItems.length === 0)))
             text: root.core.listError !== "" ? root.core.listError
               : (root.core.itemsLoading || root.core.episodesLoading) ? "Loading..."
               : (root.core.allItems.length === 0 ? "Nothing in your libraries yet." : "No matches.")

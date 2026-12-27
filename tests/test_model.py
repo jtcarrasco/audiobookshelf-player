@@ -31,6 +31,7 @@ Item {
     return Model.shouldSeekOnResume(fileLoaded, progressReady, pendingResumeSeconds)
   }
   function chapterSeekTarget(chapters, position, direction) { return Model.chapterSeekTarget(chapters, position, direction) }
+  function shouldSync(loaded, progressReady, duration) { return Model.shouldSync(loaded, progressReady, duration) }
   function stepSpeed(current, direction) { return Model.stepSpeed(current, direction) }
 }
 ''', QUrl.fromLocalFile(str(ROOT / "tests" / "harness.qml")))
@@ -113,3 +114,12 @@ def test_speed_steps_and_clamps(model):
     assert model.stepSpeed("0.8", -1) == "0.8"
     assert model.stepSpeed("2", 1) == "2"
     assert model.stepSpeed("1.75", 1) == "1.25"
+
+
+@pytest.mark.parametrize("loaded,progress_ready,duration,expected", [
+    (True, True, 100, True),
+    (False, True, 100, False),   # never started: position is 0 or the last item's
+    (True, False, 100, False),   # saved position not known yet
+    (True, True, 0, False)])
+def test_only_syncs_an_item_that_really_started(model, loaded, progress_ready, duration, expected):
+    assert model.shouldSync(loaded, progress_ready, duration) is expected

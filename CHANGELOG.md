@@ -2,6 +2,18 @@
 
 ## 0.2.0 (unreleased)
 
+### Audiobookshelf 3
+- Connect with an API key. Audiobookshelf 3.0 removed the login tokens the
+  plugin relied on, so password login only works on version 2 servers; on
+  version 3 the form now says an API key is needed.
+- When the server rejects the saved login, the plugin says to connect again
+  instead of showing a bare HTTP 401.
+- The logo loads from its new address on version 3.
+- The settings page fills in the current server address, and connecting again
+  keeps the chosen libraries.
+- Listening progress is only saved once an item has really started, and progress
+  that was waiting to be sent no longer overwrites newer progress on the server.
+
 ### Security
 - Server-supplied text (titles, authors, episode names) is always shown as
   plain text, so markup in a title can't make the shell load remote content.
