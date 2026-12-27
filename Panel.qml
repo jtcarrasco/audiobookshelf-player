@@ -491,7 +491,8 @@ Panel {
           root.setupError = "mpv is required but not installed. Install the mpv package, then connect again."
           return
         }
-        loginProcess.command = root.backend(["login", urlField.text.trim(), userField.text.trim()])
+        // An empty username tells the backend that stdin carries an API key.
+        loginProcess.command = root.backend(["login", urlField.text.trim(), keyField.text !== "" ? "" : userField.text.trim()])
         loginProcess.running = true
       }
     }
@@ -514,6 +515,7 @@ Panel {
           var result = JSON.parse(text)
           if (result.ok) {
             passField.text = ""
+            keyField.text = ""
             root.serverUrl = result.baseUrl || urlField.text.trim().replace(/\/+$/, "")
             root.libraries = result.libraries || []
             root.bookLibId = result.libraryId || ""
@@ -577,7 +579,7 @@ Panel {
     parent: root.expanded ? windowSlot : dropdownSlot
     anchors.fill: parent
     blocked: searchField.activeFocus || urlField.activeFocus || userField.activeFocus
-      || passField.activeFocus
+      || passField.activeFocus || keyField.activeFocus
     onCloseRequested: { if (!root.goBack()) { if (root.expanded) root.setExpanded(false); else root.close() } }
     // j/k and the arrows move the list; h/l and left/right skip 30s.
     onMoveRequested: function(dx, dy) {
@@ -748,16 +750,19 @@ Panel {
             textFormat: Text.PlainText
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
-            text: "Your password goes straight to the server to get a login token, which is stored in the system keyring. It's never saved to a file."
+            text: "Audiobookshelf 3 and later need an API key, which an admin creates under Settings > API Keys. Older servers also take a username and password. The key or login token is stored in the system keyring, never in a file."
             color: root.mutedFg
             font.family: root.fontFamily
             font.pixelSize: Style.font.bodySmall
           }
 
           PanelSectionHeader { text: "SERVER"; foreground: root.fg; fontFamily: root.fontFamily }
-          TextField { id: urlField; Layout.fillWidth: true; placeholderText: "http://localhost:13378"; foreground: root.fg; font.family: root.fontFamily }
+          TextField { id: urlField; Layout.fillWidth: true; placeholderText: "http://localhost:13378"; text: root.serverUrl; foreground: root.fg; font.family: root.fontFamily }
 
-          PanelSectionHeader { text: "ACCOUNT"; foreground: root.fg; fontFamily: root.fontFamily }
+          PanelSectionHeader { text: "API KEY"; foreground: root.fg; fontFamily: root.fontFamily }
+          TextField { id: keyField; Layout.fillWidth: true; placeholderText: "API key"; password: true; foreground: root.fg; font.family: root.fontFamily }
+
+          PanelSectionHeader { text: "OR ACCOUNT (AUDIOBOOKSHELF 2)"; foreground: root.fg; fontFamily: root.fontFamily }
           TextField { id: userField; Layout.fillWidth: true; placeholderText: "Username"; foreground: root.fg; font.family: root.fontFamily }
           TextField { id: passField; Layout.fillWidth: true; placeholderText: "Password"; password: true; foreground: root.fg; font.family: root.fontFamily }
 
@@ -815,9 +820,13 @@ Panel {
             fontFamily: root.fontFamily
             onClicked: {
               if (root.setupBusy) return
+              if (keyField.text === "" && userField.text.trim() === "") {
+                root.setupError = "Enter an API key, or a username and password"
+                return
+              }
               root.setupError = ""
               root.setupBusy = true
-              root.pendingPassword = passField.text
+              root.pendingPassword = keyField.text !== "" ? keyField.text : passField.text
               mpvCheck.running = true
             }
           }

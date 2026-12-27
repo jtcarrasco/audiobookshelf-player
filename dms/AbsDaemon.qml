@@ -443,13 +443,18 @@ PluginComponent {
   }
 
   // ---- Called from the popout ----------------------------------------------
-  function login(url, user, password) {
+  function login(url, user, password, apiKey) {
     if (setupBusy) return
+    if (apiKey === "" && user === "") {
+      setupError = "Enter an API key, or a username and password"
+      return
+    }
     setupError = ""
     setupBusy = true
     loginUrl = url
-    loginUser = user
-    pendingPassword = password
+    // An empty username tells the backend that stdin carries an API key.
+    loginUser = apiKey !== "" ? "" : user
+    pendingPassword = apiKey !== "" ? apiKey : password
     mpvCheck.running = true
   }
 

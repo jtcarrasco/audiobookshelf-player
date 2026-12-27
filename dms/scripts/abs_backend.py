@@ -19,6 +19,23 @@ class AbsAuthError(Exception):
     """Raised when login fails (bad credentials, unreachable server, etc.)."""
 
 
+class LoginRejectedError(AbsAuthError):
+    """The server answered 401: the saved token or API key isn't valid (any more)."""
+
+
+LOGIN_REJECTED_MESSAGE = ("The server no longer accepts the saved login (HTTP 401). Connect again "
+                          "from settings; Audiobookshelf 3 and later need an API key.")
+API_KEY_NEEDED_MESSAGE = ("This server needs an API key instead of a password (Audiobookshelf 3 "
+                          "and later). An admin can create one in Audiobookshelf under "
+                          "Settings > API Keys.")
+
+
+def _http_error(action: str, exc: HTTPError) -> AbsAuthError:
+    if exc.code == 401:
+        return LoginRejectedError(LOGIN_REJECTED_MESSAGE)
+    return AbsAuthError(f"{action}: HTTP {exc.code}")
+
+
 # Upper bounds for what we'll accept from the server. The socket timeout only
 # limits each read, so a fast or endless response could otherwise fill memory
 # or disk; reads also have an overall deadline.
@@ -131,6 +148,29 @@ def login(base_url: str, username: str, password: str) -> dict:
         raise AbsAuthError("server returned invalid JSON") from exc
 
 
+def clean_api_key(raw: str) -> str:
+    """Trim a pasted API key and refuse anything that can't go in a header.
+    http.client would reject some of these too, but quotes the key in its error."""
+    key = raw.strip()
+    if not key:
+        raise AbsAuthError("enter an API key, or a username and password")
+    if not key.isascii() or not key.isprintable() or " " in key:
+        raise AbsAuthError("that doesn't look like an API key; copy it again")
+    return key
+
+
+def token_for(base_url: str, username: str, secret: str) -> str:
+    """The bearer token to save. Without a username the secret is an API key;
+    otherwise it's a password to log in with. Audiobookshelf 3 only answers a
+    login with a token that expires after an hour, so there an API key is needed."""
+    if not username:
+        return clean_api_key(secret)
+    token = (login(base_url, username, secret).get("user") or {}).get("token")
+    if not token:
+        raise AbsAuthError(API_KEY_NEEDED_MESSAGE)
+    return token
+
+
 def _seg(value) -> str:
     """Quote a server-supplied id for use as one URL path segment, so an id
     can't add path segments, a query or a fragment."""
@@ -150,7 +190,7 @@ def _authed_get(base_url: str, token: str, path: str) -> dict:
         with urlopen(request, timeout=10) as response:
             return json.loads(read_limited(response, MAX_API_BYTES).decode("utf-8"))
     except HTTPError as exc:
-        raise AbsAuthError(f"request to {path} failed: HTTP {exc.code}") from exc
+        raise _http_error(f"request to {path} failed", exc) from exc
     except URLError as exc:
         raise AbsAuthError(f"could not reach server: {exc.reason}") from exc
 
@@ -280,7 +320,7 @@ def set_finished(base_url: str, token: str, progress_key: str, finished: bool) -
         with urlopen(request, timeout=10) as response:
             read_limited(response, MAX_SMALL_BYTES)
     except HTTPError as exc:
-        raise AbsAuthError(f"marking finished failed: HTTP {exc.code}") from exc
+        raise _http_error("marking finished failed", exc) from exc
     except URLError as exc:
         raise AbsAuthError(f"could not reach server: {exc.reason}") from exc
 
@@ -356,7 +396,7 @@ def get_progress(base_url: str, token: str, item_id: str):
     except HTTPError as exc:
         if exc.code == 404:
             return None
-        raise AbsAuthError(f"progress fetch failed: HTTP {exc.code}") from exc
+        raise _http_error("progress fetch failed", exc) from exc
     except URLError as exc:
         raise AbsAuthError(f"could not reach server: {exc.reason}") from exc
 
@@ -388,7 +428,7 @@ def start_playback(base_url: str, token: str, item_id: str, episode_id: str = No
         with urlopen(request, timeout=10) as response:
             return json.loads(read_limited(response, MAX_API_BYTES).decode("utf-8"))
     except HTTPError as exc:
-        raise AbsAuthError(f"playback session failed: HTTP {exc.code}") from exc
+        raise _http_error("playback session failed", exc) from exc
     except URLError as exc:
         raise AbsAuthError(f"could not reach server: {exc.reason}") from exc
 
@@ -433,7 +473,7 @@ def update_progress(base_url: str, token: str, item_id: str, *,
         with urlopen(request, timeout=10) as response:
             read_limited(response, MAX_SMALL_BYTES)
     except HTTPError as exc:
-        raise AbsAuthError(f"progress update failed: HTTP {exc.code}") from exc
+        raise _http_error("progress update failed", exc) from exc
     except URLError as exc:
         raise AbsAuthError(f"could not reach server: {exc.reason}") from exc
 
@@ -616,7 +656,8 @@ if __name__ == "__main__":
             if len(sys.argv) < 4:
                 print(json.dumps({
                     "error": "usage: login <base_url> <username> [library_id] "
-                             "[podcast_library_id] (password on stdin)"}))
+                             "[podcast_library_id] (password on stdin, or an API key "
+                             "with an empty username)"}))
                 sys.exit(1)
             base_url, username = normalize_base_url(sys.argv[2]), sys.argv[3]
             library_id = sys.argv[4] if len(sys.argv) > 4 else ""
@@ -632,13 +673,12 @@ if __name__ == "__main__":
             password = sys.stdin.readline().rstrip("\n")
             try:
                 check_is_abs(base_url)
-                result = login(base_url, username, password)
-            except AbsAuthError as exc:
-                print(json.dumps({"error": str(exc)}))
-                sys.exit(1)
-            token = result["user"]["token"]
-            try:
+                token = token_for(base_url, username, password)
                 libraries = list_libraries(base_url, token)
+            except LoginRejectedError:
+                print(json.dumps({"error": "the server rejected this API key" if not username
+                                  else API_KEY_NEEDED_MESSAGE}))
+                sys.exit(1)
             except AbsAuthError as exc:
                 print(json.dumps({"error": str(exc)}))
                 sys.exit(1)
@@ -799,7 +839,7 @@ if __name__ == "__main__":
         _main()
     except SystemExit:
         raise
-    except BackendTimeout as exc:
+    except (AbsAuthError, BackendTimeout) as exc:
         print(json.dumps({"error": str(exc)}))
         sys.exit(1)
     except Exception as exc:  # the UI can only read JSON, so report crashes as JSON too

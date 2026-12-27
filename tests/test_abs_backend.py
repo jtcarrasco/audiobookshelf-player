@@ -655,3 +655,138 @@ def test_watchdog_interrupts_a_blocked_backend():
     finally:
         signal.alarm(0)
     assert _time.monotonic() - started < 3
+
+
+# ---- Connecting, run through the real command line ---------------------------
+class _FakeAbs:
+    """Audiobookshelf stand-in. `good` is the only bearer token it accepts;
+    `login_user` is the user object POST /login answers with."""
+
+    def __init__(self, good, login_user=None):
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        fake = self
+        self.paths = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def _send(self, code, body):
+                data = json.dumps(body).encode()
+                self.send_response(code)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):
+                fake.paths.append(self.path)
+                if self.path == "/ping":
+                    return self._send(200, {"success": True})
+                if self.headers.get("Authorization") != f"Bearer {good}":
+                    return self._send(401, {})
+                self._send(200, {"libraries": [{"id": "b1", "name": "Books", "mediaType": "book"}]})
+
+            def do_POST(self):
+                fake.paths.append(self.path)
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self._send(200, {"user": login_user or {}})
+
+            def log_message(self, *args):
+                pass
+
+        self.server = HTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_port}"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+
+@pytest.fixture
+def cli(tmp_path):
+    """Run the backend as the UI does, with its own HOME and a file standing in
+    for the keyring."""
+    import os
+    import subprocess
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    keyring = tmp_path / "keyring"
+    tool = bin_dir / "secret-tool"
+    tool.write_text(f'#!/bin/sh\ncase "$1" in\nstore) cat > "{keyring}";;\nlookup) cat "{keyring}";;\nesac\n')
+    tool.chmod(0o755)
+    env = {**os.environ, "HOME": str(tmp_path), "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+
+    def run(*args, stdin=""):
+        result = subprocess.run([sys.executable, abs_backend.__file__, *args], input=stdin,
+                                capture_output=True, text=True, env=env, timeout=20)
+        return json.loads(result.stdout)
+
+    run.keyring = keyring
+    run.config = tmp_path / ".config" / "audiobookshelf-plugin" / "config.json"
+    return run
+
+
+@pytest.fixture
+def fake_abs():
+    servers = []
+
+    def start(*args, **kwargs):
+        servers.append(_FakeAbs(*args, **kwargs))
+        return servers[-1]
+
+    yield start
+    for fake in servers:
+        fake.server.shutdown()
+        fake.server.server_close()
+
+
+def test_connect_with_an_api_key(cli, fake_abs):
+    abs_server = fake_abs("key-123")
+    result = cli("login", abs_server.url, "", stdin=" key-123 \n")
+    assert result["ok"] is True and result["libraryId"] == "b1"
+    assert cli.keyring.read_text() == "key-123"
+    assert "key-123" not in cli.config.read_text()
+    assert "/login" not in abs_server.paths
+
+
+def test_connect_with_a_rejected_api_key_saves_nothing(cli, fake_abs):
+    result = cli("login", fake_abs("key-123").url, "", stdin="wrong-key\n")
+    assert "rejected this API key" in result["error"]
+    assert not cli.keyring.exists() and not cli.config.exists()
+
+
+@pytest.mark.parametrize("key", ["", "two words", "k\u00e9y", "a\tb"])
+def test_malformed_api_key_is_refused_without_echoing_it(cli, fake_abs, key):
+    abs_server = fake_abs("key-123")
+    result = cli("login", abs_server.url, "", stdin=key + "\n")
+    assert "API key" in result["error"]
+    assert not key or key not in result["error"]
+    assert abs_server.paths == ["/ping"]
+
+
+def test_password_login_still_works_on_v2(cli, fake_abs):
+    abs_server = fake_abs("legacy", login_user={"token": "legacy", "accessToken": "short"})
+    assert cli("login", abs_server.url, "me", stdin="pw\n")["ok"] is True
+    assert cli.keyring.read_text() == "legacy"
+
+
+def test_password_login_on_v3_asks_for_an_api_key(cli, fake_abs):
+    abs_server = fake_abs("short", login_user={"accessToken": "short"})
+    result = cli("login", abs_server.url, "me", stdin="pw\n")
+    assert "needs an API key" in result["error"]
+    assert not cli.keyring.exists() and not cli.config.exists()
+
+
+@pytest.mark.parametrize("command", [
+    ["list-items"], ["list-libraries"], ["list-episodes", "i1"], ["get-progress", "i1"]])
+def test_rejected_saved_login_says_to_connect_again(cli, fake_abs, command):
+    cli.keyring.write_text("legacy")
+    cli.config.parent.mkdir(parents=True)
+    cli.config.write_text(json.dumps({"baseUrl": fake_abs("key-123").url, "libraryId": "b1"}))
+    assert cli(*command) == {"error": abs_backend.LOGIN_REJECTED_MESSAGE}
+
+
+@pytest.mark.parametrize("call_backend", [
+    lambda: abs_backend.start_playback("http://abs", "tok", "i1"),
+    lambda: abs_backend.set_finished("http://abs", "tok", "i1", True),
+    lambda: abs_backend.update_progress("http://abs", "tok", "i1", current_time=1, duration=2)])
+def test_rejected_writes_say_to_connect_again(call_backend):
+    err = HTTPError(url="http://abs", code=401, msg="Unauthorized", hdrs=None, fp=None)
+    with patch("abs_backend.urlopen", side_effect=err):
+        with pytest.raises(abs_backend.LoginRejectedError, match="Connect again"):
+            call_backend()
