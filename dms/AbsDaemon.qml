@@ -368,7 +368,8 @@ PluginComponent {
     // stdin stays enabled for the life of this Process (Quickshell never
     // re-enables it once closed); the backend reads one line per attempt.
     stdinEnabled: true
-    command: root.backend(["login", root.loginUrl, root.loginUser])
+    // The current libraries stay selected if the server still has them.
+    command: root.backend(["login", root.loginUrl, root.loginUser, root.bookLibId, root.podcastLibId])
     onStarted: {
       write(root.pendingPassword + "\n")
       root.pendingPassword = ""
@@ -386,6 +387,8 @@ PluginComponent {
             root.configured = true
             root.settingsView = false
             root.allItems = []
+            // An error from before reconnecting no longer applies.
+            if (root.player.errorText !== "") root.player.reset()
             root.loginSucceeded()
             root.refresh()
           } else {

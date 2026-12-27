@@ -314,6 +314,7 @@ def test_queue_pending_progress_appends_to_disk(tmp_path, monkeypatch):
     abs_backend.queue_pending_progress("li_book1", 700.0, 1454.1, False)
 
     saved = json.loads(queue_path.read_text())
+    assert saved[0].pop("queued_at") > 0
     assert saved == [{"item_id": "li_book1", "current_time": 700.0,
                        "duration": 1454.1, "is_finished": False}]
 
@@ -337,7 +338,8 @@ def test_flush_pending_progress_sends_each_and_clears_queue_on_success(tmp_path,
     ]))
     monkeypatch.setattr(abs_backend, "PENDING_PROGRESS_PATH", str(queue_path))
 
-    with patch("abs_backend.update_progress") as mock_update:
+    with patch("abs_backend.update_progress") as mock_update, \
+         patch("abs_backend.get_progress", return_value=None):
         flushed = abs_backend.flush_pending_progress("http://localhost:13378", "fake-token")
 
     mock_update.assert_called_once_with(
@@ -354,7 +356,8 @@ def test_flush_pending_progress_keeps_queue_on_repeated_failure(tmp_path, monkey
     ]))
     monkeypatch.setattr(abs_backend, "PENDING_PROGRESS_PATH", str(queue_path))
 
-    with patch("abs_backend.update_progress", side_effect=abs_backend.AbsAuthError("offline")):
+    with patch("abs_backend.update_progress", side_effect=abs_backend.AbsAuthError("offline")), \
+         patch("abs_backend.get_progress", return_value=None):
         flushed = abs_backend.flush_pending_progress("http://localhost:13378", "fake-token")
 
     assert flushed == 0
@@ -790,3 +793,52 @@ def test_rejected_writes_say_to_connect_again(call_backend):
     with patch("abs_backend.urlopen", side_effect=err):
         with pytest.raises(abs_backend.LoginRejectedError, match="Connect again"):
             call_backend()
+
+
+# ---- Queued progress must never undo newer progress --------------------------
+@pytest.fixture
+def queue_path(tmp_path, monkeypatch):
+    path = tmp_path / "pending.json"
+    monkeypatch.setattr(abs_backend, "PENDING_PROGRESS_PATH", str(path))
+    return path
+
+
+@pytest.mark.parametrize("queued_at,last_update,sent", [
+    (2000, 1000 * 1000, True),     # queued after the server's last update
+    (1000, 2000 * 1000, False),    # listened elsewhere since
+    (None, 1000 * 1000, False),    # queued by an older version: age unknown
+    (None, None, True)])           # the server has no progress to lose
+def test_flush_only_sends_progress_newer_than_the_servers(queue_path, queued_at, last_update, sent):
+    entry = {"item_id": "i1", "current_time": 0, "duration": 100, "is_finished": False}
+    if queued_at:
+        entry["queued_at"] = queued_at
+    queue_path.write_text(json.dumps([entry]))
+    server = {"currentTime": 90, "lastUpdate": last_update} if last_update else None
+    with patch("abs_backend.get_progress", return_value=server), \
+         patch("abs_backend.update_progress") as update:
+        assert abs_backend.flush_pending_progress("http://abs", "tok") == int(sent)
+    assert update.called is sent
+    assert json.loads(queue_path.read_text()) == []
+
+
+def test_flush_keeps_the_queue_while_the_login_is_rejected(queue_path):
+    abs_backend.queue_pending_progress("i1", 50, 100, False)
+    with patch("abs_backend.get_progress", side_effect=abs_backend.LoginRejectedError("no")):
+        assert abs_backend.flush_pending_progress("http://abs", "tok") == 0
+    assert len(json.loads(queue_path.read_text())) == 1
+
+
+def test_successful_sync_drops_the_older_queued_position(queue_path):
+    abs_backend.queue_pending_progress("i1", 50, 100, False)
+    abs_backend.queue_pending_progress("i2", 5, 100, False)
+    with patch("abs_backend.update_progress"):
+        abs_backend.sync_progress("http://abs", "tok", "i1", current_time=60, duration=100)
+    assert [e["item_id"] for e in json.loads(queue_path.read_text())] == ["i2"]
+
+
+def test_poll_reports_a_rejected_login(cli, fake_abs):
+    cli.keyring.write_text("legacy")
+    cli.config.parent.mkdir(parents=True)
+    cli.config.write_text(json.dumps({"baseUrl": fake_abs("key-123").url, "libraryId": "",
+                                      "podcastLibraryId": "p1"}))
+    assert cli("poll") == {"error": abs_backend.LOGIN_REJECTED_MESSAGE}

@@ -491,8 +491,6 @@ Panel {
           root.setupError = "mpv is required but not installed. Install the mpv package, then connect again."
           return
         }
-        // An empty username tells the backend that stdin carries an API key.
-        loginProcess.command = root.backend(["login", urlField.text.trim(), keyField.text !== "" ? "" : userField.text.trim()])
         loginProcess.running = true
       }
     }
@@ -516,6 +514,8 @@ Panel {
           if (result.ok) {
             passField.text = ""
             keyField.text = ""
+            // An error from before reconnecting no longer applies.
+            if (player.errorText !== "") player.reset()
             root.serverUrl = result.baseUrl || urlField.text.trim().replace(/\/+$/, "")
             root.libraries = result.libraries || []
             root.bookLibId = result.libraryId || ""
@@ -826,6 +826,10 @@ Panel {
               }
               root.setupError = ""
               root.setupBusy = true
+              // An empty username tells the backend that stdin carries an API key.
+              // The current libraries stay selected if the server still has them.
+              loginProcess.command = root.backend(["login", urlField.text.trim(),
+                keyField.text !== "" ? "" : userField.text.trim(), root.bookLibId, root.podcastLibId])
               root.pendingPassword = keyField.text !== "" ? keyField.text : passField.text
               mpvCheck.running = true
             }
@@ -1017,8 +1021,8 @@ Panel {
       Text {
         textFormat: Text.PlainText
         Layout.fillWidth: true
-        visible: !root.settingsView && !root.onHome && (root.listError !== "" || root.itemsLoading || root.episodesLoading
-          || (root.openPodcast === null && root.visibleItems.length === 0))
+        visible: !root.settingsView && (root.listError !== "" || !root.onHome && (root.itemsLoading || root.episodesLoading
+          || (root.openPodcast === null && root.visibleItems.length === 0)))
         text: root.listError !== "" ? root.listError
           : (root.itemsLoading || root.episodesLoading) ? "Loading..."
           : (root.allItems.length === 0 ? "Nothing in your libraries yet." : "No matches.")

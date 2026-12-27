@@ -123,7 +123,7 @@ Item {
   }
 
   function syncNow(finished) {
-    if (!state.hasItem || state.duration <= 0) return
+    if (!state.hasItem || !Model.shouldSync(state._mpvFileLoaded, state._progressReady, state.duration)) return
     syncProcess.command = ["python3", state.pluginDir + "/scripts/abs_backend.py",
       "sync-progress", state.progressKey, String(state.position),
       String(state.duration), finished ? "true" : "false"]

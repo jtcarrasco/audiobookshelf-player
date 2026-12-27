@@ -8,7 +8,10 @@
   version 3 the form now says an API key is needed.
 - When the server rejects the saved login, the plugin says to connect again
   instead of showing a bare HTTP 401.
-- The settings page fills in the current server address.
+- The settings page fills in the current server address, and connecting again
+  keeps the chosen libraries.
+- Listening progress is only saved once an item has really started, and progress
+  that was waiting to be sent no longer overwrites newer progress on the server.
 
 ### Security
 - Server-supplied text (titles, authors, episode names) is always shown as

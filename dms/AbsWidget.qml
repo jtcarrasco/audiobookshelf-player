@@ -418,8 +418,8 @@ PluginComponent {
 
           StyledText {
             Layout.fillWidth: true
-            visible: !root.core.settingsView && !root.core.onHome && (root.core.listError !== "" || root.core.itemsLoading || root.core.episodesLoading
-              || (root.core.openPodcast === null && root.core.visibleItems.length === 0))
+            visible: !root.core.settingsView && (root.core.listError !== "" || !root.core.onHome && (root.core.itemsLoading || root.core.episodesLoading
+              || (root.core.openPodcast === null && root.core.visibleItems.length === 0)))
             text: root.core.listError !== "" ? root.core.listError
               : (root.core.itemsLoading || root.core.episodesLoading) ? "Loading..."
               : (root.core.allItems.length === 0 ? "Nothing in your libraries yet." : "No matches.")

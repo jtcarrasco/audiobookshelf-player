@@ -537,6 +537,8 @@ def check_new_episodes(base_url: str, token: str, podcast_library_id: str,
         return []
     try:
         items = list_library_items(base_url, token, podcast_library_id)
+    except LoginRejectedError:
+        raise  # trying again won't help; let the bar icon show it
     except AbsAuthError:
         return []
 
@@ -599,14 +601,19 @@ def queue_pending_progress(item_id: str, current_time: float, duration: float,
     os.makedirs(os.path.dirname(PENDING_PROGRESS_PATH), exist_ok=True)
     pending = [p for p in _load_pending_progress() if p["item_id"] != item_id]
     pending.append({"item_id": item_id, "current_time": current_time,
-                     "duration": duration, "is_finished": is_finished})
+                     "duration": duration, "is_finished": is_finished,
+                     "queued_at": time.time()})
     save_json_atomic(PENDING_PROGRESS_PATH, pending)
 
 
 def flush_pending_progress(base_url: str, token: str) -> int:
     """Retry every queued progress write. Returns how many succeeded. Entries that
     fail again stay queued for the next flush attempt (called opportunistically from
-    the poll worker's timer tick, and once more at the start of a new play session)."""
+    the poll worker's timer tick, and once more at the start of a new play session).
+    Entries older than the server's own progress are dropped: the user has listened
+    somewhere else since. Entries without a queued_at come from older versions that
+    could queue a position of 0 for an item that never started, so they're only
+    sent when the server has no progress for the item."""
     pending = _load_pending_progress()
     if not pending:
         return 0
@@ -614,6 +621,9 @@ def flush_pending_progress(base_url: str, token: str) -> int:
     flushed = 0
     for entry in pending:
         try:
+            current = get_progress(base_url, token, entry["item_id"])
+            if current and (current.get("lastUpdate") or 0) > entry.get("queued_at", 0) * 1000:
+                continue
             update_progress(base_url, token, entry["item_id"],
                              current_time=entry["current_time"], duration=entry["duration"],
                              is_finished=entry["is_finished"])
@@ -634,6 +644,10 @@ def sync_progress(base_url: str, token: str, item_id: str, *,
                          duration=duration, is_finished=is_finished)
     except AbsAuthError:
         queue_pending_progress(item_id, current_time, duration, is_finished)
+        return
+    pending = _load_pending_progress()
+    if any(p["item_id"] == item_id for p in pending):
+        save_json_atomic(PENDING_PROGRESS_PATH, [p for p in pending if p["item_id"] != item_id])
 
 
 if __name__ == "__main__":
