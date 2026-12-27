@@ -347,7 +347,8 @@ PluginComponent {
             spacing: Theme.spacingS
             Image {
               anchors.horizontalCenter: parent.horizontalCenter
-              source: root.core.serverUrl !== "" ? root.core.serverUrl + "/icon.svg" : ""
+              source: root.core.serverUrl !== "" ? root.core.serverUrl + root.core.iconPath : ""
+              onStatusChanged: if (status === Image.Error) root.core.iconFailed()
               sourceSize.width: root.logoSize
               sourceSize.height: root.logoSize
               width: root.logoSize

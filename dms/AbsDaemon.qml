@@ -26,6 +26,10 @@ PluginComponent {
   // ---- State ---------------------------------------------------------------
   property bool configured: false
   property string serverUrl: ""
+  // The server's own logo. Audiobookshelf 3 moved it; version 2 only has the old path.
+  property string iconPath: "/images/icon.svg"
+  onServerUrlChanged: iconPath = "/images/icon.svg"
+  function iconFailed() { iconPath = "/icon.svg" }
   property string bookLibId: ""
   property string podcastLibId: ""
   property var libraries: []

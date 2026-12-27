@@ -37,6 +37,10 @@ Panel {
 
   property bool configured: false
   property string serverUrl: ""
+  // The server's own logo. Audiobookshelf 3 moved it; version 2 only has the old path.
+  property string iconPath: "/images/icon.svg"
+  onServerUrlChanged: iconPath = "/images/icon.svg"
+  function iconFailed() { iconPath = "/icon.svg" }
   // Which ABS libraries the plugin reads. Either can be "" on servers with
   // only books or only podcasts; the UI then shows just the one type.
   property string bookLibId: ""
@@ -619,7 +623,8 @@ Panel {
         // server URL underneath (click it to open the web app).
         Image {
           visible: root.libraryView && root.serverUrl !== ""
-          source: visible ? root.serverUrl + "/icon.svg" : ""
+          source: visible ? root.serverUrl + root.iconPath : ""
+          onStatusChanged: if (status === Image.Error) root.iconFailed()
           sourceSize.width: Style.space(36)
           sourceSize.height: Style.space(36)
           Layout.preferredWidth: Style.space(36)
@@ -941,7 +946,8 @@ Panel {
           spacing: Style.spacing.lg
           Image {
             anchors.horizontalCenter: parent.horizontalCenter
-            source: root.serverUrl !== "" ? root.serverUrl + "/icon.svg" : ""
+            source: root.serverUrl !== "" ? root.serverUrl + root.iconPath : ""
+            onStatusChanged: if (status === Image.Error) root.iconFailed()
             sourceSize.width: Style.space(160)
             sourceSize.height: Style.space(160)
             width: Style.space(160)

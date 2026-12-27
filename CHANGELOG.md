@@ -8,6 +8,7 @@
   version 3 the form now says an API key is needed.
 - When the server rejects the saved login, the plugin says to connect again
   instead of showing a bare HTTP 401.
+- The logo loads from its new address on version 3.
 - The settings page fills in the current server address, and connecting again
   keeps the chosen libraries.
 - Listening progress is only saved once an item has really started, and progress
